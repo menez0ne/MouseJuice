@@ -18,6 +18,21 @@ using Microsoft.Win32.SafeHandles;
 [assembly: AssemblyTitle("MouseJuice")]
 [assembly: AssemblyVersion("0.1.0.0")]
 
+// Inglese predefinito; l'italiano si sceglie dal menu.
+public static class Lang
+{
+    const string Key = @"HKEY_CURRENT_USER\Software\MouseJuice";
+    static bool italian = (Registry.GetValue(Key, "Language", null) as string) == "it";
+
+    public static bool Italian
+    {
+        get { return italian; }
+        set { italian = value; Registry.SetValue(Key, "Language", value ? "it" : "en"); }
+    }
+
+    public static string T(string en, string it) { return italian ? it : en; }
+}
+
 public class Battery
 {
     public string Name;
@@ -29,7 +44,7 @@ public class Battery
 
     public override string ToString()
     {
-        return Name + ": " + (Estimated ? "~" : "") + Percent + "%" + (Charging ? " (in carica)" : "");
+        return Name + ": " + (Estimated ? "~" : "") + Percent + "%" + (Charging ? Lang.T(" (charging)", " (in carica)") : "");
     }
 }
 
@@ -117,7 +132,7 @@ public class LogitechProvider : IBatteryProvider
             sb.Append(Encoding.ASCII.GetString(r, 0, n));
         }
         string s = sb.ToString().Trim('\0', ' ');
-        return s.Length > 0 ? s : "Mouse Logitech";
+        return s.Length > 0 ? s : "Logitech mouse";
     }
 
     static bool ReadBattery(HidPpChannel ch, byte dev, Battery b)
@@ -268,7 +283,7 @@ public class WindowsProvider : IBatteryProvider
                     if (seen.Add(node))
                     {
                         byte[] n = Hid.Property(node, Hid.FriendlyNameKey);
-                        string name = n == null ? "Mouse Bluetooth" : Encoding.Unicode.GetString(n).TrimEnd('\0');
+                        string name = n == null ? "Bluetooth mouse" : Encoding.Unicode.GetString(n).TrimEnd('\0');
                         found.Add(new Battery { Name = name, Percent = v[0], Bluetooth = true, Source = "Windows" });
                     }
                     break;
@@ -358,7 +373,7 @@ public static class Hid
     public static FileStream Open(string path, int inputLength)
     {
         var h = CreateFile(path, 0xC0000000, 3, IntPtr.Zero, 3, 0x40000000, IntPtr.Zero);
-        if (h.IsInvalid) throw new IOException("Dispositivo non accessibile, errore " + Marshal.GetLastWin32Error());
+        if (h.IsInvalid) throw new IOException("Device not accessible, error " + Marshal.GetLastWin32Error());
         return new FileStream(h, FileAccess.ReadWrite, 1, true);
     }
 
@@ -562,7 +577,7 @@ public class TrayForm : Form
         {
             if (b.Charging || b.Percent > LowPercent + 5) warned.Remove(b.Name);
             else if (b.Percent <= LowPercent && warned.Add(b.Name))
-                tray.ShowBalloonTip(10000, "Batteria del mouse scarica", b.ToString(), ToolTipIcon.Warning);
+                tray.ShowBalloonTip(10000, Lang.T("Mouse battery low", "Batteria del mouse scarica"), b.ToString(), ToolTipIcon.Warning);
         }
         timer.Interval = readAgain ? 2000 : PollMs;
         readAgain = false;
@@ -589,21 +604,21 @@ public class TrayForm : Form
             if (old != null) old.Dispose();
         }
         string text = string.Join("\n", last);
-        if (last.Count == 0) text = "Nessun mouse compatibile trovato";
-        else if (stale) text = "Ultima lettura " + lastSeen.ToString("HH:mm") + "\n" + text;
+        if (last.Count == 0) text = Lang.T("No supported mouse found", "Nessun mouse compatibile trovato");
+        else if (stale) text = Lang.T("Last reading ", "Ultima lettura ") + lastSeen.ToString("HH:mm") + "\n" + text;
         tray.Text = text.Length > 63 ? text.Substring(0, 62) + "…" : text;
     }
 
     void FillMenu(ContextMenu menu)
     {
         menu.MenuItems.Clear();
-        if (last.Count == 0) menu.MenuItems.Add(new MenuItem("Nessun mouse compatibile trovato") { Enabled = false });
+        if (last.Count == 0) menu.MenuItems.Add(new MenuItem(Lang.T("No supported mouse found", "Nessun mouse compatibile trovato")) { Enabled = false });
         foreach (var b in last) menu.MenuItems.Add(new MenuItem(b.ToString()) { Enabled = false });
         menu.MenuItems.Add("-");
-        menu.MenuItems.Add("Aggiorna ora", delegate { Poll(); });
+        menu.MenuItems.Add(Lang.T("Refresh now", "Aggiorna ora"), delegate { Poll(); });
         bool auto;
         using (var k = Registry.CurrentUser.OpenSubKey(RunKey)) auto = k != null && k.GetValue(RunName) != null;
-        menu.MenuItems.Add(new MenuItem("Avvia con Windows", delegate
+        menu.MenuItems.Add(new MenuItem(Lang.T("Start with Windows", "Avvia con Windows"), delegate
         {
             using (var k = Registry.CurrentUser.CreateSubKey(RunKey))
             {
@@ -611,7 +626,17 @@ public class TrayForm : Form
                 else k.SetValue(RunName, "\"" + Application.ExecutablePath + "\"");
             }
         }) { Checked = auto });
-        menu.MenuItems.Add("Esci", delegate { tray.Visible = false; Application.Exit(); });
+        var language = new MenuItem(Lang.T("Language", "Lingua"));
+        language.MenuItems.Add(new MenuItem("English", delegate { SetItalian(false); }) { RadioCheck = true, Checked = !Lang.Italian });
+        language.MenuItems.Add(new MenuItem("Italiano", delegate { SetItalian(true); }) { RadioCheck = true, Checked = Lang.Italian });
+        menu.MenuItems.Add(language);
+        menu.MenuItems.Add(Lang.T("Exit", "Esci"), delegate { tray.Visible = false; Application.Exit(); });
+    }
+
+    void SetItalian(bool value)
+    {
+        Lang.Italian = value;
+        Render();
     }
 
     [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr h);
@@ -624,11 +649,11 @@ public static class Program
     [STAThread]
     static void Main(string[] args)
     {
-        if (args.Length > 0 && args[0] == "--stato")   // diagnostica: MouseJuice.exe --stato > stato.txt
+        if (args.Length > 0 && args[0] == "--status")   // diagnostica: MouseJuice.exe --status > status.txt
         {
             var clock = Stopwatch.StartNew();
             foreach (var b in Batteries.ReadAll(Console.WriteLine)) Console.WriteLine(b + " [" + b.Source + "]");
-            Console.WriteLine("Lettura completata in " + clock.ElapsedMilliseconds + " ms");
+            Console.WriteLine("Read completed in " + clock.ElapsedMilliseconds + " ms");
             return;
         }
         bool first;

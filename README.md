@@ -16,7 +16,7 @@ MouseJuice is a single small program that puts a mouse-shaped icon in the notifi
 - **Start with Windows:** optional, off by default, in the right-click menu.
 - **Independent:** No mouse proprietary software is needed.
 
-The app's menu and messages are currently in Italian.
+The app is in English by default. Italian is available from the right-click menu, under **Language**.
 
 ## Supported mice
 
@@ -33,18 +33,23 @@ Tried it with another mouse? Please [open an issue](https://github.com/menez0ne/
 
 You need 64-bit Windows with .NET Framework 4, which is included in Windows 10 and 11.
 
-1. Download or clone this repository.
-2. Run `build.cmd`. It uses the C# compiler that ships with .NET Framework, so you do not need Visual Studio or an SDK.
-3. Start `MouseJuice.exe`.
+1. [Download MouseJuice.exe](https://github.com/menez0ne/MouseJuice/raw/main/MouseJuice.exe).
+2. Put it in a folder where you want to keep it, then open it. There is no installer.
+
+The file is not digitally signed, so Windows may show a warning the first time you open it. If you prefer, you can build it yourself.
 
 If you do not see the icon, click the `^` arrow next to the clock and drag it onto the taskbar. Click the icon to refresh the reading, or right-click it for the menu.
+
+## Build from source
+
+Clone the repository and run `build.cmd`. It creates `MouseJuice.exe` with the C# compiler that ships with .NET Framework, so you do not need Visual Studio or an SDK.
 
 ## Troubleshooting
 
 If your mouse is not found, run this from a Command Prompt in the MouseJuice folder:
 
 ```bat
-MouseJuice.exe --stato > status.txt
+MouseJuice.exe --status > status.txt
 ```
 
 `status.txt` lists the mice that were found and how each one was read. It is useful to include in an issue.

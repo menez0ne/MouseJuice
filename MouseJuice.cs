@@ -1,5 +1,9 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Copyright (C) 2026 menez0ne
+//
 // MouseJuice: livello di carica del mouse wireless nell'area di notifica di Windows.
-// Sorgente unico, compilato da build.cmd con il compilatore C# incluso in Windows (C# 5).
+// Compilato da build.cmd con il compilatore C# incluso in Windows (C# 5).
+// Razer, SteelSeries e Corsair sono in OtherBrands.cs.
 // Per aggiungere una marca: implementare IBatteryProvider e inserirla in Batteries.Providers.
 using System;
 using System.Collections.Generic;
@@ -16,7 +20,8 @@ using Microsoft.Win32;
 using Microsoft.Win32.SafeHandles;
 
 [assembly: AssemblyTitle("MouseJuice")]
-[assembly: AssemblyVersion("0.1.0.0")]
+[assembly: AssemblyCopyright("Copyright (C) 2026 menez0ne, GPL-2.0-only")]
+[assembly: AssemblyVersion("0.2.0.0")]
 
 // Inglese predefinito; l'italiano si sceglie dal menu.
 public static class Lang
@@ -50,19 +55,22 @@ public class Battery
 
 public interface IBatteryProvider
 {
-    void Read(List<Battery> found);
+    // hids: tutte le raccolte HID presenti, elencate una volta sola per lettura.
+    void Read(List<HidInfo> hids, List<Battery> found);
 }
 
 public static class Batteries
 {
-    static readonly IBatteryProvider[] Providers = { new LogitechProvider(), new WindowsProvider() };
+    static readonly IBatteryProvider[] Providers = {
+        new LogitechProvider(), new RazerProvider(), new SteelSeriesProvider(), new CorsairProvider(), new WindowsProvider() };
 
     public static List<Battery> ReadAll(Action<string> onError)
     {
         var found = new List<Battery>();
+        var hids = Hid.Enumerate();
         foreach (var p in Providers)
         {
-            try { p.Read(found); }
+            try { p.Read(hids, found); }
             catch (Exception e) { if (onError != null) onError(p.GetType().Name + ": " + e.Message); }
         }
         return found;
@@ -73,12 +81,13 @@ public static class Batteries
 
 public class LogitechProvider : IBatteryProvider
 {
-    public void Read(List<Battery> found)
+    public void Read(List<HidInfo> hids, List<Battery> found)
     {
         // Le raccolte HID "corta" e "lunga" della stessa interfaccia vanno usate insieme.
         var groups = new Dictionary<string, List<HidInfo>>();
-        foreach (var d in Hid.Enumerate(0x046D))
+        foreach (var d in hids)
         {
+            if (d.Vendor != 0x046D) continue;
             bool shortRep = d.OutputLength == 7, longRep = d.OutputLength == 20;
             if ((d.UsagePage != 0xFF00 && d.UsagePage != 0xFF43) || !(shortRep || longRep)) continue;
             string key = Hid.InterfaceKey(d.Path);
@@ -265,7 +274,7 @@ public class WindowsProvider : IBatteryProvider
 {
     static readonly Guid MouseClass = new Guid("4d36e96f-e325-11ce-bfc1-08002be10318");
 
-    public void Read(List<Battery> found)
+    public void Read(List<HidInfo> hids, List<Battery> found)
     {
         bool logitechBt = found.Exists(delegate(Battery b) { return b.Bluetooth; });
         var seen = new HashSet<uint>();
@@ -299,7 +308,7 @@ public class WindowsProvider : IBatteryProvider
 public class HidInfo
 {
     public string Path;
-    public int UsagePage, Usage, InputLength, OutputLength;
+    public int Vendor, Product, UsagePage, Usage, InputLength, OutputLength, FeatureLength;
 }
 
 public static class Hid
@@ -312,7 +321,7 @@ public static class Hid
     const int DIGCF_PRESENT = 2, DIGCF_DEVICEINTERFACE = 0x10;
     static readonly IntPtr Invalid = new IntPtr(-1);
 
-    public static List<HidInfo> Enumerate(int vendor)
+    public static List<HidInfo> Enumerate()
     {
         var list = new List<HidInfo>();
         Guid guid;
@@ -332,7 +341,7 @@ public static class Hid
                 {
                     Marshal.WriteInt32(buf, IntPtr.Size == 8 ? 8 : 6);
                     if (!SetupDiGetDeviceInterfaceDetail(set, ref di, buf, size, out size, IntPtr.Zero)) continue;
-                    var info = Describe(Marshal.PtrToStringUni(new IntPtr(buf.ToInt64() + 4)), vendor);
+                    var info = Describe(Marshal.PtrToStringUni(new IntPtr(buf.ToInt64() + 4)));
                     if (info != null) list.Add(info);
                 }
                 finally { Marshal.FreeHGlobal(buf); }
@@ -342,22 +351,22 @@ public static class Hid
         return list;
     }
 
-    static HidInfo Describe(string path, int vendor)
+    static HidInfo Describe(string path)
     {
         // Accesso 0: basta per leggere le caratteristiche, senza disturbare il dispositivo.
         using (var h = CreateFile(path, 0, 3, IntPtr.Zero, 3, 0, IntPtr.Zero))
         {
             if (h.IsInvalid) return null;
             var a = new Attributes { Size = Marshal.SizeOf(typeof(Attributes)) };
-            if (!HidD_GetAttributes(h, ref a) || a.Vendor != vendor) return null;
+            if (!HidD_GetAttributes(h, ref a)) return null;
             IntPtr pre;
             if (!HidD_GetPreparsedData(h, out pre)) return null;
             try
             {
                 Caps c;
                 if (HidP_GetCaps(pre, out c) != 0x00110000) return null;
-                return new HidInfo { Path = path, UsagePage = c.UsagePage, Usage = c.Usage,
-                    InputLength = c.InputLength, OutputLength = c.OutputLength };
+                return new HidInfo { Path = path, Vendor = a.Vendor, Product = a.Product, UsagePage = c.UsagePage, Usage = c.Usage,
+                    InputLength = c.InputLength, OutputLength = c.OutputLength, FeatureLength = c.FeatureLength };
             }
             finally { HidD_FreePreparsedData(pre); }
         }
@@ -369,6 +378,22 @@ public static class Hid
         string s = System.Text.RegularExpressions.Regex.Replace(path.ToLowerInvariant(), "&col[0-9a-f]+", "");
         return System.Text.RegularExpressions.Regex.Replace(s, "&[0-9a-f]+#\\{", "#{");
     }
+
+    // Numero dell'interfaccia USB, oppure 0 se il dispositivo ne ha una sola.
+    public static int InterfaceNumber(string path)
+    {
+        var m = System.Text.RegularExpressions.Regex.Match(path, "&mi_([0-9a-f]{2})", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        return m.Success ? Convert.ToInt32(m.Groups[1].Value, 16) : 0;
+    }
+
+    // Senza accesso in lettura: Windows riserva per se' la raccolta "mouse", ma accetta le feature report.
+    public static SafeFileHandle OpenForFeatures(string path)
+    {
+        return CreateFile(path, 0, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
+    }
+
+    [DllImport("hid.dll", SetLastError = true)] public static extern bool HidD_SetFeature(SafeFileHandle h, byte[] buf, int len);
+    [DllImport("hid.dll", SetLastError = true)] public static extern bool HidD_GetFeature(SafeFileHandle h, byte[] buf, int len);
 
     public static FileStream Open(string path, int inputLength)
     {

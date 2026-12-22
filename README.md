@@ -8,7 +8,7 @@ MouseJuice is a single small program that puts a mouse-shaped icon in the notifi
 
 ## Features
 
-- **Lightweight:** one executable of about 23 KB, with nothing to install. It uses about 26 MB of memory and reads the battery every 2 minutes.
+- **Lightweight:** one executable of about 38 KB, with nothing to install. It uses about 26 MB of memory and reads the battery every 2 minutes.
 - **Clear at a glance:** green, orange at 30% or less, red at 15% or less, blue while charging, gray when the mouse is not responding.
 - **Exact percentage:** hover over the icon.
 - **Low battery warning:** a notification at 15%.
@@ -25,7 +25,13 @@ The app is in English by default. Italian is available from the right-click menu
 | Logitech G Pro X Superlight 2 (Lightspeed receiver) | Battery reading tested |
 | Other Logitech wireless mice that use HID++ 2.0 | Expected to work, not tested yet |
 | Bluetooth mice whose battery level Windows reports | Expected to work, not tested yet |
-| Razer, SteelSeries, Corsair and others with a USB receiver | Not supported yet |
+| Razer: 40 models, including Viper, DeathAdder, Basilisk, Naga, Cobra, Orochi and Pro Click | Not tested yet |
+| SteelSeries: Aerox 3, 5 and 9 Wireless, Prime and Prime Mini Wireless, Rival 3 Wireless (also Gen 2), Rival 650 | Not tested yet |
+| Corsair: Dark Core RGB (also SE, Pro and Pro SE), Ironclaw Wireless (also SE), Harpoon Wireless, M65 RGB Ultra Wireless, M75 Wireless | Not tested yet |
+
+"Not tested yet" means the support was written from other open source projects and checked with simulated mice only, not with the real ones. The exact Razer models are listed in [`OtherBrands.cs`](OtherBrands.cs). Some models report only a few battery steps, shown with a `~` before the percentage.
+
+MouseJuice only asks the mouse for its charge. It never changes mouse settings.
 
 Tried it with another mouse? Please [open an issue](https://github.com/menez0ne/MouseJuice/issues) with the model and what you saw.
 
@@ -59,7 +65,17 @@ MouseJuice.exe --status > status.txt
 - **Logitech:** MouseJuice asks the mouse directly over HID++ 2.0, through the receiver, the cable or Bluetooth.
 - **Bluetooth:** it reads the battery level that Windows already keeps for the device.
 
-All the code is in [`MouseJuice.cs`](MouseJuice.cs). To add a brand, implement `IBatteryProvider` and add it to `Batteries.Providers`.
+- **Razer, SteelSeries and Corsair:** it sends each brand's own battery request through the receiver or the cable.
+
+The app and Logitech support are in [`MouseJuice.cs`](MouseJuice.cs), the other brands in [`OtherBrands.cs`](OtherBrands.cs). To add a brand, implement `IBatteryProvider` and add it to `Batteries.Providers`. Run `test.cmd` to check the protocols with simulated mice.
+
+## Credits
+
+Razer, SteelSeries and Corsair support is based on the work of [OpenRazer](https://github.com/openrazer/openrazer), [razer-battery-report](https://github.com/xzeldon/razer-battery-report), [rivalcfg](https://github.com/flozz/rivalcfg), [ckb-next](https://github.com/ckb-next/ckb-next) and [OpenRGB](https://gitlab.com/CalcProgrammer1/OpenRGB). See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
+## License
+
+MouseJuice is free software under the [GNU General Public License, version 2](LICENSE). It comes with no warranty.
 
 ## Disclaimer
 

@@ -14,7 +14,7 @@ MouseJuice is a single small program that puts a mouse-shaped icon in the notifi
 - **Low battery warning:** a notification at 15%.
 - **Light and dark taskbar:** the icon adapts to the Windows theme.
 - **Start with Windows:** optional, off by default, in the right-click menu.
-- **Independent:** Logitech G HUB does not need to be running.
+- **Independent:** No mouse proprietary software is needed.
 
 The app's menu and messages are currently in Italian.
 

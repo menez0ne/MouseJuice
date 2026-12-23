@@ -9,7 +9,7 @@ MouseJuice is a single small program that puts a mouse-shaped icon in the notifi
 ## Features
 
 - **Lightweight:** one executable of about 38 KB, with nothing to install. It uses about 26 MB of memory and reads the battery every 2 minutes.
-- **Clear at a glance:** green, orange at 30% or less, red at 15% or less, blue while charging, gray when the mouse is not responding.
+- **Clear at a glance:** green, orange at 30% or less, red at 15% or less, blue while charging, gray when the mouse has stopped responding. A sleeping mouse keeps its last reading.
 - **Exact percentage:** hover over the icon.
 - **Low battery warning:** a notification at 15%.
 - **Light and dark taskbar:** the icon adapts to the Windows theme.

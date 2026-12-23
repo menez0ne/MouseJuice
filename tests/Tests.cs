@@ -2,6 +2,7 @@
 // Prove dei protocolli con mouse simulati: non sostituiscono la prova con il mouse vero.
 using System;
 using System.Collections.Generic;
+using System.Drawing;
 
 static class Tests
 {
@@ -88,6 +89,25 @@ static class Tests
         Check("Corsair receiver without device list", list.Count == 1 ? Show(list[0]) : "" + list.Count, "100");
         Check("Dark Core", Show(CorsairProvider.DecodeDarkCore(new byte[] { 0x0E, 0x50, 0, 0, 3, 2 }, "D")), "50+~");
         Check("Dark Core off", Show(CorsairProvider.DecodeDarkCore(new byte[] { 0x0E, 0x50, 0, 0, 0, 0 }, "D")), "none");
+
+        var t = new DateTime(2026, 1, 1, 12, 0, 0);
+        Point still = new Point(5, 5), moved = new Point(9, 5);
+        var s = new SleepTracker();
+        s.Seen(t);
+        s.Missed(t.AddMinutes(2), still);
+        Check("asleep: icon keeps its color", s.Unreachable(t.AddMinutes(2)), false);
+        Check("asleep: no retry while still", s.ShouldRetry(t.AddMinutes(9), still), false);
+        Check("moved: retry within 2 seconds", s.ShouldRetry(t.AddMinutes(9), moved), true);
+        s.Seen(t.AddMinutes(9));
+        Check("awake: nothing pending", s.Waiting || s.Unreachable(t.AddHours(9)), false);
+        s.Missed(t.AddMinutes(11), still);
+        Check("old reading turns gray", s.Unreachable(t.AddMinutes(40)), true);
+        for (int i = 1; i <= 3; i++) s.Missed(t.AddMinutes(11).AddSeconds(2 * i), new Point(i, 0));
+        Check("moving but silent: gray", s.Unreachable(t.AddMinutes(12)), true);
+        Check("moving but silent: slow retry", s.ShouldRetry(t.AddMinutes(11).AddSeconds(20), moved), false);
+        Check("moving but silent: still retries", s.ShouldRetry(t.AddMinutes(12), moved), true);
+        s.Seen(t.AddMinutes(13));
+        Check("answers again: color back", s.Unreachable(t.AddMinutes(13)), false);
 
         Check("USB interface", Hid.InterfaceNumber(@"\\?\hid#vid_1532&pid_00e6&mi_03&col02#a&1&0&0001#{x}"), 3);
         Console.WriteLine(failed == 0 ? "All tests passed" : failed + " failed");

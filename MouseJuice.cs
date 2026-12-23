@@ -21,7 +21,7 @@ using Microsoft.Win32.SafeHandles;
 
 [assembly: AssemblyTitle("MouseJuice")]
 [assembly: AssemblyCopyright("Copyright (C) 2026 menez0ne, GPL-2.0-only")]
-[assembly: AssemblyVersion("0.2.0.0")]
+[assembly: AssemblyVersion("0.2.1.0")]
 
 // Inglese predefinito; l'italiano si sceglie dal menu.
 public static class Lang
@@ -538,6 +538,47 @@ public static class IconPainter
     }
 }
 
+// Un mouse fermo si addormenta (il Superlight 2 dopo circa 90 secondi) e non risponde: non e' un guasto.
+// L'ultima lettura resta valida e si riprova appena il puntatore si muove.
+public class SleepTracker
+{
+    const int QuickTries = 3;
+    static readonly TimeSpan QuickRetry = TimeSpan.FromSeconds(1), SlowRetry = TimeSpan.FromSeconds(30),
+        MaxAge = TimeSpan.FromMinutes(30);
+
+    public bool Waiting { get; private set; }
+    public DateTime LastSeen { get; private set; }
+    int missesWhileMoving;
+    Point cursor;
+    DateTime nextTry;
+
+    public void Seen(DateTime now)
+    {
+        Waiting = false;
+        missesWhileMoving = 0;
+        LastSeen = now;
+    }
+
+    public void Missed(DateTime now, Point position)
+    {
+        if (Waiting && position != cursor) missesWhileMoving++;
+        Waiting = true;
+        cursor = position;
+        nextTry = now + (missesWhileMoving < QuickTries ? QuickRetry : SlowRetry);
+    }
+
+    public bool ShouldRetry(DateTime now, Point position)
+    {
+        return Waiting && position != cursor && now >= nextTry;
+    }
+
+    // Grigia solo se il puntatore si muove ma il mouse continua a tacere, o se la lettura e' vecchia.
+    public bool Unreachable(DateTime now)
+    {
+        return Waiting && (missesWhileMoving >= QuickTries || now - LastSeen > MaxAge);
+    }
+}
+
 public class TrayForm : Form
 {
     const int PollMs = 2 * 60 * 1000, LowPercent = 15;
@@ -545,10 +586,11 @@ public class TrayForm : Form
 
     readonly NotifyIcon tray = new NotifyIcon();
     readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
+    readonly System.Windows.Forms.Timer wake = new System.Windows.Forms.Timer { Interval = 1000 };
+    readonly SleepTracker sleep = new SleepTracker();
     readonly HashSet<string> warned = new HashSet<string>();
     List<Battery> last = new List<Battery>();
-    DateTime lastSeen;
-    bool stale = true, reading, readAgain;
+    bool reading, readAgain;
 
     public TrayForm()
     {
@@ -560,6 +602,8 @@ public class TrayForm : Form
         tray.ContextMenu = menu;
         tray.MouseClick += delegate(object s, MouseEventArgs e) { if (e.Button == MouseButtons.Left) Poll(); };
         timer.Tick += delegate { Poll(); };
+        // Attivo solo mentre il mouse non risponde; guarda il puntatore, senza interrogare il mouse.
+        wake.Tick += delegate { if (!reading && sleep.ShouldRetry(DateTime.Now, Cursor.Position)) Poll(); };
         Render();
         tray.Visible = true;
         Poll();
@@ -595,8 +639,9 @@ public class TrayForm : Form
     void Done(List<Battery> found)
     {
         reading = false;
-        stale = found.Count == 0;
-        if (!stale) { last = found; lastSeen = DateTime.Now; }
+        if (found.Count > 0) { last = found; sleep.Seen(DateTime.Now); }
+        else sleep.Missed(DateTime.Now, Cursor.Position);
+        wake.Enabled = sleep.Waiting;
         Render();
         foreach (var b in found)
         {
@@ -620,7 +665,7 @@ public class TrayForm : Form
     {
         object light = Registry.GetValue(
             @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "SystemUsesLightTheme", 0);
-        using (var bmp = IconPainter.Draw(SystemInformation.SmallIconSize.Width, Lowest(), stale, light is int && (int)light == 1))
+        using (var bmp = IconPainter.Draw(SystemInformation.SmallIconSize.Width, Lowest(), sleep.Unreachable(DateTime.Now), light is int && (int)light == 1))
         {
             IntPtr h = bmp.GetHicon();
             Icon old = tray.Icon;
@@ -630,7 +675,7 @@ public class TrayForm : Form
         }
         string text = string.Join("\n", last);
         if (last.Count == 0) text = Lang.T("No supported mouse found", "Nessun mouse compatibile trovato");
-        else if (stale) text = Lang.T("Last reading ", "Ultima lettura ") + lastSeen.ToString("HH:mm") + "\n" + text;
+        else if (sleep.Waiting) text = Lang.T("Last reading ", "Ultima lettura ") + sleep.LastSeen.ToString("HH:mm") + "\n" + text;
         tray.Text = text.Length > 63 ? text.Substring(0, 62) + "…" : text;
     }
 
